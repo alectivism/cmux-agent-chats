@@ -1,4 +1,4 @@
-"""Tests for agentchats.py. Run: /usr/bin/python3 -m unittest discover -s tests -v (no cmux needed)."""
+"""Tests for agentchats.py. Run: /usr/bin/python3 -m unittest discover -s alfred/tests -v (no cmux needed)."""
 import json
 import os
 import stat
@@ -162,17 +162,17 @@ class Folders(unittest.TestCase):
 
 
 CURRENT = {"items": [
-    {"kind": "terminal", "label": "Fix login", "cwd": "/Users/x/app", "projections": [{"panel_id": "P1", "workspace_id": "W1"}],
+    {"kind": "terminal", "label": "Fix login", "cwd": "/home/sample/app", "projections": [{"panel_id": "P1", "workspace_id": "W1"}],
      "agents": [{"kind": "claude", "session_id": "11111111-aaaa", "state": "idle", "last_activity_at": "2026-12-17T10:00:00Z"},
                 {"kind": "codex", "session_id": "22222222-bbbb", "state": "ended", "last_activity_at": "2026-12-17T11:00:00Z"}]},
-    {"kind": "terminal", "label": "shell", "cwd": "/Users/x", "projections": [{"panel_id": "P2", "workspace_id": "W1"}], "agents": []},
-    {"kind": "terminal", "label": "bad id", "cwd": "/Users/x", "projections": [{"panel_id": "P3", "workspace_id": "W1"}],
+    {"kind": "terminal", "label": "shell", "cwd": "/home/sample", "projections": [{"panel_id": "P2", "workspace_id": "W1"}], "agents": []},
+    {"kind": "terminal", "label": "bad id", "cwd": "/home/sample", "projections": [{"panel_id": "P3", "workspace_id": "W1"}],
      "agents": [{"kind": "claude", "session_id": "$(rm -rf ~)", "state": "idle"}]},
 ]}
 VAULT = {"sessions": [
-    {"agent": "antigravity", "session_id": "33333333-cccc", "cwd": "/Users/x/app", "title": "Plan the API", "modified": "2026-12-16T09:00:00Z"},
+    {"agent": "antigravity", "session_id": "33333333-cccc", "cwd": "/home/sample/app", "title": "Plan the API", "modified": "2026-12-16T09:00:00Z"},
     {"agent": "codex", "session_id": "44444444-dddd", "cwd": "/private/tmp/run", "title": "headless"},
-    {"agent": "pi", "session_id": "55555555-eeee", "cwd": "/Users/x/app", "title": "unknown agent"},
+    {"agent": "pi", "session_id": "55555555-eeee", "cwd": "/home/sample/app", "title": "unknown agent"},
 ]}
 
 
@@ -207,7 +207,7 @@ class Chats(unittest.TestCase):
         json.dumps(out)
 
     def test_only_a_foreground_agent_counts(self):
-        ps = mock.Mock(stdout="Ss   -zsh\nS+   /Users/x/.local/bin/claude\n")
+        ps = mock.Mock(stdout="Ss   -zsh\nS+   /home/sample/.local/bin/claude\n")
         with mock.patch.object(ac.subprocess, "run", return_value=ps):
             self.assertTrue(ac.agent_in_front("ttys003", "claude"))
             self.assertFalse(ac.agent_in_front("ttys003", "codex"))

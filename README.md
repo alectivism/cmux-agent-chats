@@ -1,25 +1,72 @@
 # Agent Chats for cmux
 
-An [Alfred](https://www.alfredapp.com) workflow that starts, finds and messages coding-agent chats in [cmux](https://cmux.com) tabs. It works with Claude Code, Codex, Antigravity (`agy`) and Grok.
+Two optional add-ons for people who run coding agents (Claude Code, Codex, Antigravity `agy`, Grok) in [cmux](https://cmux.com) tabs. Install either one, or both; neither needs the other.
 
-![Starting a chat](gallery/images/new.png)
+- **[Sidebars](#sidebars):** four custom cmux sidebars that sort your chats by what needs you, by project, or into one compact line per project, plus a details panel for the chat in front of you. Plain JavaScript files that cmux loads; no Alfred needed.
+- **[Alfred workflow](#alfred-workflow):** start a chat in a project folder, find an open or closed chat, and message a chat without switching to it, from [Alfred](https://www.alfredapp.com).
 
-## Download
+## Sidebars
 
-Get the `.alfredworkflow` file from the [latest release](https://github.com/alectivism/alfred-cmux-agent-chats/releases/latest) and open it. Alfred asks for your projects folder on install.
+| Sidebar | Where | What it shows |
+|---|---|---|
+| `chats-inbox` | left | Chats that need you, then running chats, then every project |
+| `chats-projects` | left | One card per project, in cmux's workspace order, with up to six chats inside (the ones that need you first) |
+| `chats-compact` | left | One line per project with live counts and the oldest waiting chat |
+| `chat-details` | right panel | The chat in front of you: state, folder, branch, your last prompt, the latest reply, subagents, pull requests, running servers and up to eight other chats in its folder |
 
-## Requirements
+`chats-details` is the same details view in the left sidebar; the Inbox / Projects / Compact / This chat bar at the top of each left sidebar switches between them. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means the tab needs you (an agent waiting for input, or output you haven't looked at yet), blue means an agent is working, grey means idle.
+
+### Install
+
+Requires cmux 0.65 or newer (tested on 0.65.2) and a POSIX shell. The sidebars read only what cmux reports about its own tabs and call three cmux methods (`workspace.select`, `surface.focus`, `sidebar.custom.select`) when you tap a row. They need no socket setting and no other software; tapping a pull request or server link opens it in your browser.
+
+Run these in a cmux tab: there the `cmux` command is on your `PATH` and allowed to control cmux. From another terminal, the files still install, and you reload them later from a cmux tab.
+
+```sh
+git clone https://github.com/alectivism/cmux-agent-chats.git
+cd cmux-agent-chats
+sidebars/build.sh            # writes ~/.config/cmux/sidebars/*.js and runs `cmux sidebar reload`
+```
+
+Then run `cmux sidebar select chats-inbox`, or right-click the sidebar button beside the window's traffic lights and pick `chats-inbox`. `cmux sidebar open chat-details` opens the details view as a pane; This chat in the left switcher shows the same view. To go back to cmux's own sidebar, right-click the sidebar button and pick Default Workspaces.
+
+| Option | Effect |
+|---|---|
+| `--dry-run` | Prints what it would write and changes nothing |
+| `--force` | Overwrites a same-named sidebar file that this script did not build (otherwise it refuses) |
+| `--uninstall` | Removes only the files this script built, then reloads |
+| `--no-reload` | Skips `cmux sidebar reload` |
+| `CMUX_SIDEBARS_DIR=<dir>` | Writes the files to another folder, for staging or inspection. cmux itself loads only `~/.config/cmux/sidebars`, so pair it with `--no-reload` |
+
+To change a sidebar, edit `sidebars/src/*.js` (`lib.js` holds the shared colours, state logic and switcher) and run `sidebars/build.sh` again; cmux reloads open sidebars. cmux's guide to custom sidebars: https://github.com/manaflow-ai/cmux/blob/main/docs/custom-sidebars.md
+
+### Known limits (cmux 0.65.2)
+
+- cmux wraps every custom sidebar in one scroll view, so the switcher scrolls away with the list.
+- After you click Files, Find, Vault or Feed in the right panel, cmux shows no Custom tab to get back to `chat-details`. Use This chat in the left switcher instead.
+- A sidebar can't open cmux's Option-Command-F search, so search stays on that shortcut.
+- cmux learns a chat's state from the agent's hooks. An interrupted Claude Code turn (Esc) sends no Stop hook, so that chat can show as working until its next turn ends.
+
+## Alfred workflow
+
+![Starting a chat](alfred/gallery/images/new.png)
+
+### Download
+
+Get the `.alfredworkflow` file from the [latest release](https://github.com/alectivism/cmux-agent-chats/releases/latest) and open it. Alfred asks for your projects folder on install.
+
+### Requirements
 
 - macOS 14 or newer (cmux needs it) and Alfred 5 or newer with the Powerpack. Tested on Alfred 6.0.6 and macOS 27.2.
 - cmux 0.65 or newer. Tested on 0.65.2.
 - At least one agent CLI on your `PATH`: `claude`, `codex`, `agy` or `grok`. If the one you pick is missing, the new tab says so and links to its install page.
 - `/usr/bin/python3`, which comes with Apple's Command Line Tools. macOS offers to install them the first time it is needed.
 
-## Setup
+### Setup
 
-In cmux Settings, open the Automation section and set Socket Control Mode to Automation. The default mode only lets programs started inside cmux control it, so Alfred is refused until you change it. Automation mode lets any program running as your user control cmux, the same access Alfred already has to your terminal.
+In cmux Settings, open the Automation section and set Socket Control Mode to Automation. The default mode only lets programs started inside cmux control it, so Alfred is refused until you change it. Automation mode lets any program running as your user control cmux, the same access Alfred already has to your terminal. The sidebars don't need this setting.
 
-## Usage
+### Usage
 
 Start a chat via the `agent` keyword: type what you want done, then pick the project folder. Start with a folder's name (`agent api-server add rate limits`) to skip the list. The note becomes the chat's first message, and the tab opens in the cmux sidebar item that already holds tabs for that folder.
 
@@ -33,11 +80,11 @@ Start a chat via the `agent` keyword: type what you want done, then pick the pro
 
 Search open and recent chats via the `chats` keyword. <kbd>↩</kbd> switches to the chat's tab, or resumes a closed chat in a new tab. <kbd>⇥</kbd> fills in `@<id> `: type a message and press <kbd>↩</kbd> to send it without leaving what you are doing, or <kbd>⌘</kbd><kbd>↩</kbd> to send it and switch to the chat. <kbd>⌘</kbd><kbd>↩</kbd> on a chat copies its session ID, and <kbd>⌃</kbd><kbd>↩</kbd> reveals its folder in Finder.
 
-![Searching chats](gallery/images/chats.png)
+![Searching chats](alfred/gallery/images/chats.png)
 
-The `cmux` keyword does both from one list. With nothing typed it shows Open cmux (so ↩ still opens the app), your recent chats, then a new chat in each folder. Typed words match chats and also offer to start a chat with those words as the note; `cmux api-server add rate limits` starts a chat in that folder, and `cmux @<id> <message>` messages a chat.
+The `cmux` keyword does both from one list. With nothing typed it shows Open cmux (so ↩ still opens the app), up to eight recent chats, then a new chat in each of up to twelve folders. Typed words match chats and also offer to start a chat with those words as the note; `cmux api-server add rate limits` starts a chat in that folder, and `cmux @<id> <message>` messages a chat.
 
-## Configuration
+### Configuration
 
 To change these, open Alfred Preferences, select Agent Chats for cmux under Workflows, and click Configure Workflow.
 
@@ -56,9 +103,9 @@ To change these, open Alfred Preferences, select Agent Chats for cmux under Work
 
 To use a cmux CLI outside `/Applications/cmux.app`, `~/Applications/cmux.app`, `/opt/homebrew/bin` or `/usr/local/bin`, add a workflow variable named `cmux_path` with its full path. The workflow runs whatever file that variable names.
 
-## How it works
+### How it works
 
-The workflow is one Python file, [`workflow/agentchats.py`](workflow/agentchats.py), that uses only the Python standard library and the cmux command-line tool:
+The workflow is one Python file, [`alfred/workflow/agentchats.py`](alfred/workflow/agentchats.py), that uses only the Python standard library and the cmux command-line tool:
 
 - `cmux current --json` lists chats open in tabs, with their state. `cmux vault sessions --json` lists recent closed chats; it takes several seconds, so the workflow keeps a copy in Alfred's cache folder and refreshes it in the background at most once a minute.
 - A new or resumed chat runs from a one-use shell script in Alfred's cache folder. Your note and the agent's arguments are quoted inside that script, so nothing you type is ever read as a shell command, and the script deletes itself when it starts.
@@ -66,19 +113,21 @@ The workflow is one Python file, [`workflow/agentchats.py`](workflow/agentchats.
 
 The workflow makes no network requests and reads no chat transcripts. It sees chat titles, folders and session IDs that cmux reports.
 
-## Building from source
+### Building from source
 
 ```sh
-python3 build.py                                   # writes workflow/info.plist and dist/*.alfredworkflow
-/usr/bin/python3 -m unittest discover -s tests    # tests, no cmux needed
-python3 assets/make_icon.py                        # redraws the icon (needs Pillow)
+python3 alfred/build.py                                 # writes alfred/workflow/info.plist and alfred/dist/*.alfredworkflow
+/usr/bin/python3 -m unittest discover -s alfred/tests    # tests, no cmux needed
+python3 alfred/assets/make_icon.py                       # redraws the icon (needs Pillow)
 ```
 
-`assets/demo/fake-cmux.py` stands in for cmux with made-up chats, for screenshots.
+`alfred/assets/demo/fake-cmux.py` stands in for cmux with made-up chats, for screenshots.
+
+`./test.sh` runs the workflow tests and the sidebar build tests together.
 
 ## AI disclosure
 
-I designed this workflow, and Claude Code, Anthropic's coding agent, wrote most of its code. It started as my own launcher, which I use every day in cmux, and this public version was rewritten from it.
+I designed both add-ons, and Claude Code and Codex wrote most of the code. The workflow started as my own launcher, which I use every day in cmux, and this public version was rewritten from it; the sidebars are the ones I run, with personal details removed.
 
 ## License
 

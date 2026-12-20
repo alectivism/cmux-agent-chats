@@ -1,4 +1,4 @@
-"""Draws workflow/icon.png (512x512): a terminal window with a prompt and a chat bubble. Needs Pillow."""
+"""Draws alfred/workflow/icon.png (512x512): a terminal window with a prompt and a chat bubble. Needs Pillow."""
 import os
 from PIL import Image, ImageDraw, ImageFilter
 
