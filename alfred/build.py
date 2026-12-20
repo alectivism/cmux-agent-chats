@@ -117,7 +117,7 @@ def build():
         shutil.copytree(images, os.path.join(WF, "images"))
     os.makedirs(os.path.join(HERE, "dist"), exist_ok=True)
     out = os.path.join(HERE, "dist", f"Agent-Chats-for-cmux-{VERSION}.alfredworkflow")
-    files = ["info.plist", "agentchats.py", "icon.png"] + [os.path.join("images", n) for n in sorted(os.listdir(os.path.join(WF, "images")))] \
+    files = ["info.plist", "agentchats.py", "icon.png"] + [os.path.join("images", n) for n in sorted(os.listdir(os.path.join(WF, "images"))) if not n.startswith(".")] \
         if os.path.isdir(os.path.join(WF, "images")) else ["info.plist", "agentchats.py", "icon.png"]
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name in files:

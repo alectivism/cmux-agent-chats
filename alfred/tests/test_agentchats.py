@@ -1,4 +1,4 @@
-"""Tests for agentchats.py. Run: /usr/bin/python3 -m unittest discover -s tests -v (no cmux needed)."""
+"""Tests for agentchats.py. Run: /usr/bin/python3 -m unittest discover -s alfred/tests -v (no cmux needed)."""
 import json
 import os
 import stat

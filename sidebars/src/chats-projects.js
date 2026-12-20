@@ -1,4 +1,4 @@
-// Projects: one card per project with its chats listed inside, busiest first.
+// Projects: one card per project, in cmux workspace order, with up to six chats inside (the ones that need you first).
 const MAX = 6;
 const cards = computed(() => projectList().map((p) => ({ ...p, more: Math.max(0, p.n - MAX), chats: p.chats.slice(0, MAX) })));
 

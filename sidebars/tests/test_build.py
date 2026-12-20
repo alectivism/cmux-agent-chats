@@ -19,7 +19,7 @@ OUTPUTS = {
 
 class BuildTests(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(dir=SIDEBARS)
+        temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.install_dir = Path(temp.name) / "test install"
 

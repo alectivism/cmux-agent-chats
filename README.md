@@ -10,15 +10,17 @@ Two optional add-ons for people who run coding agents (Claude Code, Codex, Antig
 | Sidebar | Where | What it shows |
 |---|---|---|
 | `chats-inbox` | left | Chats that need you, then running chats, then every project |
-| `chats-projects` | left | One card per project with its chats inside, busiest first |
+| `chats-projects` | left | One card per project, in cmux's workspace order, with up to six chats inside (the ones that need you first) |
 | `chats-compact` | left | One line per project with live counts and the oldest waiting chat |
-| `chat-details` | right panel | The chat in front of you: state, folder, branch, your last prompt, the latest reply, subagents, pull requests, running servers and the other chats in its folder |
+| `chat-details` | right panel | The chat in front of you: state, folder, branch, your last prompt, the latest reply, subagents, pull requests, running servers and up to eight other chats in its folder |
 
-`chats-details` is the same details view in the left sidebar; the Inbox / Projects / Compact / This chat bar at the top of each left sidebar switches between them. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means the chat needs you (waiting for input, or finished and unread), blue means it is working, grey means idle.
+`chats-details` is the same details view in the left sidebar; the Inbox / Projects / Compact / This chat bar at the top of each left sidebar switches between them. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means the tab needs you (an agent waiting for input, or output you haven't looked at yet), blue means an agent is working, grey means idle.
 
 ### Install
 
-Requires cmux 0.65 or newer (tested on 0.65.2) and a POSIX shell. The sidebars read only what cmux reports about its own tabs, call three cmux methods (`workspace.select`, `surface.focus`, `sidebar.custom.select`) when you tap a row, and need no socket setting, network access or other software.
+Requires cmux 0.65 or newer (tested on 0.65.2) and a POSIX shell. The sidebars read only what cmux reports about its own tabs and call three cmux methods (`workspace.select`, `surface.focus`, `sidebar.custom.select`) when you tap a row. They need no socket setting and no other software; tapping a pull request or server link opens it in your browser.
+
+Run these in a cmux tab: there the `cmux` command is on your `PATH` and allowed to control cmux. From another terminal, the files still install, and you reload them later from a cmux tab.
 
 ```sh
 git clone https://github.com/alectivism/cmux-agent-chats.git
@@ -26,15 +28,15 @@ cd cmux-agent-chats
 sidebars/build.sh            # writes ~/.config/cmux/sidebars/*.js and runs `cmux sidebar reload`
 ```
 
-Then run `cmux sidebar select chats-inbox`, or right-click the sidebar button beside the window's traffic lights and pick `chats-inbox`. To go back to cmux's own sidebar, right-click the same button and pick Default Workspaces.
+Then run `cmux sidebar select chats-inbox`, or right-click the sidebar button beside the window's traffic lights and pick `chats-inbox`. `cmux sidebar open chat-details` opens the details view as a pane; This chat in the left switcher shows the same view. To go back to cmux's own sidebar, right-click the sidebar button and pick Default Workspaces.
 
 | Option | Effect |
 |---|---|
 | `--dry-run` | Prints what it would write and changes nothing |
 | `--force` | Overwrites a same-named sidebar file that this script did not build (otherwise it refuses) |
-| `--uninstall` | Removes only the files this script built |
+| `--uninstall` | Removes only the files this script built, then reloads |
 | `--no-reload` | Skips `cmux sidebar reload` |
-| `CMUX_SIDEBARS_DIR=<dir>` | Installs somewhere other than `~/.config/cmux/sidebars` |
+| `CMUX_SIDEBARS_DIR=<dir>` | Writes the files to another folder, for staging or inspection. cmux itself loads only `~/.config/cmux/sidebars`, so pair it with `--no-reload` |
 
 To change a sidebar, edit `sidebars/src/*.js` (`lib.js` holds the shared colours, state logic and switcher) and run `sidebars/build.sh` again; cmux reloads open sidebars. cmux's guide to custom sidebars: https://github.com/manaflow-ai/cmux/blob/main/docs/custom-sidebars.md
 
@@ -80,7 +82,7 @@ Search open and recent chats via the `chats` keyword. <kbd>↩</kbd> switches to
 
 ![Searching chats](alfred/gallery/images/chats.png)
 
-The `cmux` keyword does both from one list. With nothing typed it shows Open cmux (so ↩ still opens the app), your recent chats, then a new chat in each folder. Typed words match chats and also offer to start a chat with those words as the note; `cmux api-server add rate limits` starts a chat in that folder, and `cmux @<id> <message>` messages a chat.
+The `cmux` keyword does both from one list. With nothing typed it shows Open cmux (so ↩ still opens the app), up to eight recent chats, then a new chat in each of up to twelve folders. Typed words match chats and also offer to start a chat with those words as the note; `cmux api-server add rate limits` starts a chat in that folder, and `cmux @<id> <message>` messages a chat.
 
 ### Configuration
 

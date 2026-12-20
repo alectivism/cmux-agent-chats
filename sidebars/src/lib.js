@@ -25,8 +25,13 @@ function hostAgent(w, t) {
   const mine = (w.agents ?? []).filter((a) => a.panelId === t.id || (a.surfaceId && a.surfaceId === t.surfaceId))
     .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
   const live = mine.filter((a) => a.status !== "ended");
-  // Once the tab's Claude has exited, its leftover child runs don't count either.
-  return live.find((a) => a.kind === "claude") || mine.find((a) => a.kind === "claude") || live[0] || mine[0];
+  const liveClaude = live.find((a) => a.kind === "claude");
+  if (liveClaude) return liveClaude;
+  // Once the tab's Claude has exited, its leftover child runs don't count either. An agent that was
+  // active after that Claude (say, Codex started by hand in the same tab) still does.
+  const endedClaude = mine.find((a) => a.kind === "claude");
+  if (endedClaude && (!live[0] || (endedClaude.lastActivityAt || 0) >= (live[0].lastActivityAt || 0))) return endedClaude;
+  return live[0] || mine[0];
 }
 
 function chatState(w, t) {

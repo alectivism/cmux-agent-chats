@@ -31,6 +31,15 @@ for arg do
     esac
 done
 
+reload_sidebars() {
+    "$reload" || return 0
+    if command -v cmux >/dev/null 2>&1; then
+        cmux sidebar reload || printf 'cmux refused the reload. Run `cmux sidebar reload` in a cmux tab.\n' >&2
+    else
+        printf 'cmux is not on PATH. Run `cmux sidebar reload` in a cmux tab.\n'
+    fi
+}
+
 is_built_file() {
     [ ! -L "$1" ] && [ -f "$1" ] &&
         IFS= read -r first_line < "$1" && [ "$first_line" = "$header" ]
@@ -47,6 +56,7 @@ if "$uninstall"; then
             fi
         fi
     done
+    "$dry_run" || reload_sidebars
     exit 0
 fi
 
@@ -100,10 +110,5 @@ for name in $outputs; do
     mv -f -- "$staging_dir/$name" "$install_dir/$name"
 done
 
-if "$reload"; then
-    if command -v cmux >/dev/null 2>&1; then
-        cmux sidebar reload
-    else
-        printf 'cmux is not on PATH. Run `cmux sidebar reload` once the CLI is available.\n'
-    fi
-fi
+reload_sidebars
+
