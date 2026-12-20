@@ -956,8 +956,8 @@ All three keywords, project folders, which agents you use, the default agent, ex
 	<key>variablesdontexport</key>
 	<array/>
 	<key>version</key>
-	<string>1.1.0</string>
+	<string>1.2.0</string>
 	<key>webaddress</key>
-	<string>https://github.com/alectivism/alfred-cmux-agent-chats</string>
+	<string>https://github.com/alectivism/cmux-agent-chats</string>
 </dict>
 </plist>

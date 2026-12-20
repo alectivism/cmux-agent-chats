@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the Agent Chats for cmux workflow.
 
-  python3 build.py            write workflow/info.plist and dist/Agent-Chats-for-cmux-<version>.alfredworkflow
-  python3 build.py --install  also copy the workflow into Alfred's workflows folder (as its own workflow, by bundle id)
+  python3 alfred/build.py            write alfred/workflow/info.plist and alfred/dist/Agent-Chats-for-cmux-<version>.alfredworkflow
+  python3 alfred/build.py --install  also copy the workflow into Alfred's workflows folder (as its own workflow, by bundle id)
 
 The .alfredworkflow is a zip of workflow/ (info.plist, agentchats.py, icon.png, images/). Nothing else is bundled.
 """
@@ -14,10 +14,10 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WF = os.path.join(HERE, "workflow")
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 BUNDLE = "com.alecfoster.cmux-agent-chats"
 NAME = "Agent Chats for cmux"
-WEBSITE = "https://github.com/alectivism/alfred-cmux-agent-chats"
+WEBSITE = "https://github.com/alectivism/cmux-agent-chats"
 PY = "/usr/bin/python3 ./agentchats.py"
 CMD, ALT, CTRL, SHIFT = 1048576, 524288, 262144, 131072
 U = {k: f"A6E47C4A-0000-4000-8000-{i:012d}" for i, k in enumerate(
