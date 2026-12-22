@@ -57,6 +57,14 @@ AGENTS = {
              "install": "https://grok.com/product/build",
              "prompt": lambda msg: ["--", msg], "resume": lambda sid: ["-r", sid]},
 }
+# Models a note can name. Claude Code takes the name itself as an alias for the latest version; Codex names are looked up
+# in the model list Codex keeps (codex_models). The efforts are the ones each Claude model offers.
+CLAUDE_MODELS = {"opus": ("low", "medium", "high", "xhigh", "max"), "fable": ("low", "medium", "high", "xhigh", "max"),
+                 "sonnet": ("low", "medium", "high", "xhigh"), "haiku": ("low", "medium", "high")}
+CODEX_FAMILIES = ("astra", "sol", "terra", "luna")
+EFFORT_SCALE = ("low", "medium", "high", "xhigh", "max", "ultra")  # least to most thinking
+# Efforts offered when the note names no model. Antigravity isn't here: its efforts are part of its model names.
+AGENT_EFFORTS = {"claude": EFFORT_SCALE[:5], "codex": EFFORT_SCALE[:4], "grok": EFFORT_SCALE[:4]}
 KIND_TO_AGENT = {k: a for a, spec in AGENTS.items() for k in spec["kinds"]}
 # The modifier keys of a new-chat row, each starting one agent.
 MODS = (("cmd", "claude"), ("alt", "codex"), ("ctrl", "agy"), ("shift", "grok"))
@@ -237,6 +245,106 @@ def default_agent():
     return a if a in on else (on[0] if on else "")
 
 
+# ---------- a model and effort named in the note
+
+FAMILY = r"(?P<model>" + "|".join((*CLAUDE_MODELS, *CODEX_FAMILIES)) + r")(?![\w-]|\.\w)"
+LEVEL = r"(?P<effort>extra\s+high|x-high|maximum|" + "|".join(EFFORT_SCALE) + r")(?![\w-]|\.\w)"
+NAMED = FAMILY + rf"(?:\s+(?:(?:at|with|on)\s+)?{LEVEL}(?:\s+effort\b)?)?"
+LEADING = re.compile(rf"\s*{NAMED}", re.I)
+# Names that start a note as a plain word ("sonnet fix the login bug"). Sol, Terra and Luna are too common for that:
+# they need a colon, an effort or "use".
+BARE = ("opus", "sonnet", "haiku", "fable", "astra")
+# What follows a leading name when the note is about that model instead ("sonnet keeps crashing", "Opus 5.6 pricing").
+SUBJECT = re.compile(
+    r"\s*(?:$|[^\w\s,]|,?\s*(?:\d|(?:" + "|".join((*CLAUDE_MODELS, *CODEX_FAMILIES)) + r"|and|or|vs|versus|about|magnum|for|in|on|at|as|to|from|of|with|"
+    r"are|had|did|can't|won't|isn't|doesn't|will|would|should|just|still|never|model|usage|quota|limit|api|version|effort)\b|"
+    r"(?!(?:this|process|discuss|address|assess|focus)\b)\w+s\b|\w{3,}(?:ing|ed)\b))", re.I)
+TARGET = r"(?:\s+(?:for|on)\s+this(?:\s+(?:one|chat|task))?)?(?:\s+please)?\s*"
+START = r"\s*(?:(?:and|then|but|please)\s+)*"
+USE = r"(?:use|switch\s+to|run\s+(?:it|this|this\s+one|this\s+chat)\s+(?:on|with))\s+"
+OPENING = re.compile(rf"\s*(?:please\s+)?{USE}{NAMED}\s+(?:and|to)\s", re.I)  # "use sonnet to fix the login bug"
+USE_MODEL = re.compile(START + USE + NAMED + TARGET, re.I)
+USE_EFFORT = re.compile(START + rf"(?:(?:use|at|with|run\s+(?:it|this)\s+(?:at|with))\s+{LEVEL}\s+effort{TARGET}|"
+                        + LEVEL.replace("<effort>", "<plain>") + r"\s+effort\s+(?:is\s+(?:fine|enough|ok|okay)|please|for\s+this)\s*)", re.I)
+
+
+def read_choice(note):
+    """(model name, effort) the note asks for, "" for each it doesn't. Only a name at the very start or a clause that is
+    an instruction by itself counts, so a note that merely mentions a model keeps the normal launch."""
+    level = lambda text: {"x-high": "xhigh", "extra high": "xhigh", "maximum": "max"}.get(" ".join((text or "").lower().split()), (text or "").lower())
+    m = LEADING.match(note)
+    if m and (note[m.end():].lstrip().startswith(":")
+              or not SUBJECT.match(note, m.end()) and (m["effort"] or m["model"].lower() in BARE)):
+        return m["model"].lower(), level(m["effort"])
+    model = effort = ""
+    m = OPENING.match(note)
+    if m:
+        model, effort = m["model"].lower(), level(m["effort"])
+    for clause in re.finditer(r"([^.!?;,()\n]+)([.!?;,()\n]|$)", note):
+        if clause[2] == "?":
+            continue
+        m = USE_MODEL.fullmatch(clause[1])
+        if m and not model:
+            model, effort = m["model"].lower(), effort or level(m["effort"])
+        m = USE_EFFORT.fullmatch(clause[1])
+        if m and not effort:
+            effort = level(m["effort"] or m["plain"])
+    return model, effort
+
+
+def codex_models():
+    """{name: (newest model id, efforts)} from the model list Codex keeps in ~/.codex. Empty when there is none."""
+    found = {}
+    data = load_json(os.path.join(ENV.get("CODEX_HOME") or os.path.join(HOME, ".codex"), "models_cache.json"), {})
+    for m in (data.get("models") if isinstance(data, dict) else None) or []:
+        hit = re.fullmatch(r"gpt-(\d+(?:\.\d+)*)-(" + "|".join(CODEX_FAMILIES) + ")", str(m.get("slug")))
+        if not hit or m.get("visibility") != "list":
+            continue
+        version = tuple(int(x) for x in hit[1].split("."))
+        if hit[2] not in found or version > found[hit[2]][0]:
+            found[hit[2]] = (version, m["slug"], [e.get("effort") for e in m.get("supported_reasoning_levels") or []])
+    return {name: (slug, efforts) for name, (_, slug, efforts) in found.items()}
+
+
+def fit(effort, offered):
+    """The effort if the model offers it, else the nearest one below, else its lowest. "" when it offers none."""
+    known = [e for e in EFFORT_SCALE if e in offered]
+    if not effort or not known:
+        return ""
+    below = [e for e in known if EFFORT_SCALE.index(e) <= EFFORT_SCALE.index(effort)]
+    return below[-1] if below else known[0]
+
+
+def launch_choice(note, picked=""):
+    """(agent, model, effort) for a new chat. A named model brings its agent along, unless a modifier key `picked` another one
+    or its agent is off: then the model is ignored. The effort is fitted to what will run."""
+    name, effort = read_choice(note)
+    agent, model = picked or default_agent(), ""
+    offered = AGENT_EFFORTS.get(agent, ())
+    if name:
+        runs_on = "claude" if name in CLAUDE_MODELS else "codex"
+        found, efforts = (name, CLAUDE_MODELS[name]) if runs_on == "claude" else codex_models().get(name, ("", ()))
+        if found and runs_on in enabled_agents() and picked in ("", runs_on):
+            agent, model, offered = runs_on, found, efforts
+    return agent, model, fit(effort, offered)
+
+
+def without(args, flags, key):
+    """`args` without these flags and their values, or a `-c key=...` (Codex config) of the same setting."""
+    out, i = [], 0
+    is_key = lambda text: text.split("=", 1)[0].strip() == key
+    while i < len(args):
+        a, following = args[i], args[i + 1] if i + 1 < len(args) else ""
+        if a in flags or a in ("-c", "--config") and is_key(following):
+            i += 2
+            continue
+        joined = a.startswith(tuple(f + "=" for f in flags if f.startswith("--"))) or a.startswith("--config=") and is_key(a[9:])
+        if not joined:
+            out.append(a)
+        i += 1
+    return out
+
+
 _found = {}
 
 
@@ -305,10 +413,19 @@ def launcher(agent, argv):
     return "/bin/sh " + shlex.quote(path)
 
 
-def new_chat_argv(agent, note, title=""):
+def new_chat_argv(agent, note, title="", model="", effort=""):
     argv = agent_args(agent)
+    # What the note asks for replaces the same setting in the configured arguments; codex refuses --model twice.
+    if model:
+        argv = without(argv, ("--model", "-m"), "model")
+    if effort:
+        argv = without(argv, ("--effort", "--reasoning-effort"), "model_reasoning_effort")
     if agent == "claude" and title:
         argv += ["--name", title]
+    if model:
+        argv += ["--model", model]
+    if effort:
+        argv += ["-c", f'model_reasoning_effort="{effort}"'] if agent == "codex" else ["--effort", effort]
     return argv + (AGENTS[agent]["prompt"](note) if note else [])
 
 
@@ -469,15 +586,27 @@ def label(agent):
 
 
 def new_row(title, sub, folder, note):
-    """A row that starts a chat in `folder`. ↩ uses the default agent, the modifiers pick one."""
-    d, on = default_agent(), enabled_agents()
-    keys = "  ·  ".join([f"↩ {label(d)}"] + [f"{sym} {label(a)}" for (_, a), sym in zip(MODS, "⌘⌥⌃⇧") if a != d and a in on])
-    var = lambda agent: {"action": "new", "agent": agent, "folder": folder, "note": note}
-    found = lambda a: "" if find_agent(AGENTS[a]["bin"]) else f" ({AGENTS[a]['bin']} not found: the tab will say how to install it)"
-    mod = lambda a: {"subtitle": f"Start it in {label(a)}{found(a)}", "arg": "new", "variables": var(a)} if a in on \
-        else {"subtitle": f"{label(a)} is turned off in the Workflow Configuration", "valid": False}
+    """A row that starts a chat in `folder`. ↩ uses the default agent, or the one whose model the note names; the modifiers
+    pick an agent. The subtitles show the model and effort that will be used when the note names them."""
+    on = enabled_agents()
+
+    def start(picked=""):
+        agent, model, effort = launch_choice(note, picked)
+        extra = ", ".join(x for x in (model, effort and f"{effort} effort") if x)
+        return agent, label(agent) + (f" ({extra})" if extra else ""), \
+            {"action": "new", "agent": agent, "folder": folder, "note": note, "model": model, "effort": effort}
+
+    def mod(a):
+        if a not in on:
+            return {"subtitle": f"{label(a)} is turned off in the Workflow Configuration", "valid": False}
+        _, name, variables = start(a)
+        found = "" if find_agent(AGENTS[a]["bin"]) else f" ({AGENTS[a]['bin']} not found: the tab will say how to install it)"
+        return {"subtitle": f"Start it in {name}{found}", "arg": "new", "variables": variables}
+
+    d, name, variables = start()
+    keys = "  ·  ".join([f"↩ {name}"] + [f"{sym} {label(a)}" for (_, a), sym in zip(MODS, "⌘⌥⌃⇧") if a != d and a in on])
     return {"uid": f"new:{folder}", "title": title, "subtitle": f"{sub}  ·  {keys}" if sub else keys, "arg": "new",
-            "variables": var(d), "autocomplete": f"{slug(folder)} " + (note if note else ""),
+            "variables": variables, "autocomplete": f"{slug(folder)} " + (note if note else ""),
             "mods": {m: mod(a) for m, a in MODS}, "text": {"copy": folder, "largetype": note or folder}}
 
 
@@ -679,7 +808,7 @@ def chat_title(note):
     return " ".join(words[:6])[:48].strip()
 
 
-def do_new(agent, folder, note):
+def do_new(agent, folder, note, model="", effort=""):
     if agent not in enabled_agents():
         return "That agent is turned off in the Workflow Configuration"
     if not os.path.isdir(folder):
@@ -687,7 +816,7 @@ def do_new(agent, folder, note):
     note = note.strip()
     title = chat_title(note) if note else ""
     try:
-        argv = new_chat_argv(agent, note, title)
+        argv = new_chat_argv(agent, note, title, model, effort)
     except ValueError as e:
         return f"Check the extra arguments for {label(agent)} in the Workflow Configuration: {e}"
     open_tab(folder, agent, argv, "" if agent == "claude" else title)
@@ -800,7 +929,7 @@ def act():
             subprocess.run(["open", "-b", CMUX_BUNDLE], capture_output=True)
             return ""
         if action == "new":
-            return do_new(ENV.get("agent", ""), ENV.get("folder", ""), ENV.get("note", ""))
+            return do_new(ENV.get("agent", ""), ENV.get("folder", ""), ENV.get("note", ""), ENV.get("model", ""), ENV.get("effort", ""))
         return do_chat(action, ENV.get("agent", ""), ENV.get("session", ""), ENV.get("folder", ""), ENV.get("message", ""))
     except CmuxError as e:
         return {"missing": f"cmux is not installed. Download it from {CMUX_URL}.",

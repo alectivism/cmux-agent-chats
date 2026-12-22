@@ -78,6 +78,24 @@ Start a chat via the `agent` keyword: type what you want done, then pick the pro
 | <kbd>⌃</kbd><kbd>↩</kbd> | Antigravity |
 | <kbd>⇧</kbd><kbd>↩</kbd> | Grok |
 
+#### Model and effort
+
+Name a model in the note and the chat starts on it. The row shows the model and effort before you press <kbd>↩</kbd>, and the note is sent as you typed it.
+
+| Note | <kbd>↩</kbd> starts |
+|---|---|
+| `sonnet fix the login bug` | Claude Code on Sonnet |
+| `opus max: plan the migration` | Claude Code on Opus at max effort |
+| `fix the login bug, use sonnet at low effort` | Claude Code on Sonnet at low effort |
+| `astra high: find the memory leak` | Codex on the newest Astra it lists, at high effort |
+| `sonnet keeps crashing, find out why` | the default agent and model: Sonnet is the subject here |
+
+- **Models:** `opus`, `sonnet`, `haiku` and `fable` for Claude Code; `astra`, `sol`, `terra` and `luna` for Codex, read from the model list in `~/.codex/models_cache.json`. The last three need a colon, an effort or "use", because they are also ordinary words.
+- **What counts:** a model at the start of the note, or a clause that is an instruction by itself ("use sonnet", "run this on opus", "at low effort"). The check is a set of text patterns, so look at the row if a note is about a model.
+- **Modifier keys win:** <kbd>⌥</kbd><kbd>↩</kbd> on a Sonnet note starts Codex on its usual model, and still uses the effort you named.
+- **Effort:** `low`, `medium`, `high`, `xhigh`, `max` or `ultra`, lowered to the highest one the model offers (raised to its lowest if you go under it). It works for Claude Code, Codex and Grok. Antigravity ignores it.
+- **Extra arguments:** a model or effort in the note replaces the `--model` or effort set in the agent's arguments, for that chat only.
+
 Search open and recent chats via the `chats` keyword. <kbd>↩</kbd> switches to the chat's tab, or resumes a closed chat in a new tab. <kbd>⇥</kbd> fills in `@<id> `: type a message and press <kbd>↩</kbd> to send it without leaving what you are doing, or <kbd>⌘</kbd><kbd>↩</kbd> to send it and switch to the chat. <kbd>⌘</kbd><kbd>↩</kbd> on a chat copies its session ID, and <kbd>⌃</kbd><kbd>↩</kbd> reveals its folder in Finder.
 
 ![Searching chats](alfred/gallery/images/chats.png)

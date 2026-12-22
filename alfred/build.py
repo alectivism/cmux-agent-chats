@@ -14,7 +14,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WF = os.path.join(HERE, "workflow")
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 BUNDLE = "com.alecfoster.cmux-agent-chats"
 NAME = "Agent Chats for cmux"
 WEBSITE = "https://github.com/alectivism/cmux-agent-chats"

@@ -528,6 +528,8 @@ Start a coding-agent chat in a new [cmux](https://cmux.com) tab via the `agent` 
 
 The chat opens in the sidebar item that already holds tabs for that folder, or in a new one. What you typed becomes the chat's first message.
 
+Name a model or effort in the note to start the chat on it: `sonnet fix the login bug`, `opus max: plan the migration`, or `fix the login bug, use sonnet at low effort`. The row shows both before you press &lt;kbd&gt;↩&lt;/kbd&gt;. A note that only mentions a model starts the chat as usual, and a modifier key still picks the agent.
+
 Search open and recent chats via the `chats` keyword.
 
 ![Searching chats](images/chats.png)
@@ -956,7 +958,7 @@ All three keywords, project folders, which agents you use, the default agent, ex
 	<key>variablesdontexport</key>
 	<array/>
 	<key>version</key>
-	<string>1.2.0</string>
+	<string>1.3.0</string>
 	<key>webaddress</key>
 	<string>https://github.com/alectivism/cmux-agent-chats</string>
 </dict>
