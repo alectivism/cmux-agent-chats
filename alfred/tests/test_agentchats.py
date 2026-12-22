@@ -89,6 +89,103 @@ class Arguments(unittest.TestCase):
         self.assertEqual(ac.resume_argv("grok", "abc12345", "-x"), ["-r", "abc12345", "--", "-x"])
 
 
+class NamedModel(unittest.TestCase):
+    """A note can name the chat's model and effort. A note that only mentions one keeps the normal launch."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        listed = lambda slug, *efforts, visibility="list": {"slug": slug, "visibility": visibility,
+                                                            "supported_reasoning_levels": [{"effort": e} for e in efforts]}
+        with open(os.path.join(self.tmp, "models_cache.json"), "w") as f:
+            json.dump({"models": [listed("gpt-6.2-astra", "low", "high"), listed("gpt-6.10-astra", "medium", "high"),
+                                  listed("gpt-7-astra", "high", visibility="hide"), listed("gpt-6.2-sol", "low", "medium")]}, f)
+        clear = {f"{a}_args": "" for a in ac.AGENTS}
+        clear.update({f"use_{a}": "1" for a in ac.AGENTS})
+        self.env = mock.patch.dict(os.environ, {"CODEX_HOME": self.tmp, "default_agent": "claude", **clear})
+        self.env.start()
+        ac.ENV = os.environ
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_requests(self):
+        for note, want in {
+            "sonnet my mac restarted a couple of times. many chats were reopened": ("sonnet", ""),
+            "sonnet fix the login bug": ("sonnet", ""),
+            "Sonnet: check this": ("sonnet", ""),
+            "opus max: plan the migration": ("opus", "max"),
+            "sonnet at low effort check the logs": ("sonnet", "low"),
+            "astra xhigh find the leak": ("astra", "xhigh"),
+            "sol: tidy the imports": ("sol", ""),
+            "use sonnet to fix the login bug": ("sonnet", ""),
+            "Fix the login bug. Use Sonnet at low effort.": ("sonnet", "low"),
+            "fix the login bug, use sonnet": ("sonnet", ""),
+            "fix the login bug (use haiku for this, low effort is fine)": ("haiku", "low"),
+            "run this on opus, extra high effort please": ("opus", "xhigh"),
+            "check the logs, at low effort": ("", "low"),
+        }.items():
+            self.assertEqual(ac.read_choice(note), want, note)
+
+    def test_mentions(self):
+        for note in ("sonnet keeps crashing, find out why", "Sonnet 5.6 pricing", "opus vs sonnet for tests", "Astra vs Sol",
+                     "opus, sonnet or haiku?", "Opus max keeps crashing", "the reviewer should use sonnet at low effort",
+                     "find every script that would use sonnet and update it", "when I use sonnet, it breaks", "don't use sonnet",
+                     "use sonnet in the browser worker", "should I use sonnet? use opus?", 'I typed "sonnet" but it launched opus',
+                     "write a sonnet about cats", "haiku about spring", "luna theme fix", "sol is the sun",
+                     "high effort, low reward", "read https://example.com/use/sonnet", "sonnet.example.com is down", "sonnet", ""):
+            self.assertEqual(ac.read_choice(note), ("", ""), note)
+
+    def test_mention_keeps_the_normal_launch(self):
+        self.assertEqual(ac.launch_choice("the reviewer should use sonnet at low effort"), ("claude", "", ""))
+        self.assertEqual(ac.new_chat_argv("claude", "sonnet keeps crashing"), ["--", "sonnet keeps crashing"])
+
+    def test_the_named_model_picks_the_agent_and_the_newest_codex_version(self):
+        self.assertEqual(ac.launch_choice("astra high: fix it"), ("codex", "gpt-6.10-astra", "high"))
+        with mock.patch.dict(os.environ, {"default_agent": "codex"}):
+            self.assertEqual(ac.launch_choice("sonnet fix it"), ("claude", "sonnet", ""))
+
+    def test_a_modifier_key_wins_over_the_note(self):
+        self.assertEqual(ac.launch_choice("sonnet low: fix it", "codex"), ("codex", "", "low"))
+        self.assertEqual(ac.launch_choice("sonnet low: fix it", "claude"), ("claude", "sonnet", "low"))
+
+    def test_effort_is_fitted_to_the_model(self):
+        self.assertEqual(ac.launch_choice("haiku max: fix it")[2], "high")
+        self.assertEqual(ac.launch_choice("astra low: fix it")[2], "medium")
+        self.assertEqual(ac.launch_choice("sonnet low: fix it", "agy"), ("agy", "", ""))
+
+    def test_a_model_that_cannot_run_is_ignored(self):
+        self.assertEqual(ac.launch_choice("terra: fix it"), ("claude", "", ""))  # not in Codex's list
+        with mock.patch.dict(os.environ, {"use_codex": "0"}):
+            self.assertEqual(ac.launch_choice("astra fix it"), ("claude", "", ""))
+        with mock.patch.dict(os.environ, {"CODEX_HOME": os.path.join(self.tmp, "none")}):
+            self.assertEqual(ac.launch_choice("astra fix it"), ("claude", "", ""))
+
+    def test_the_choice_replaces_configured_arguments(self):
+        with mock.patch.dict(os.environ, {"claude_args": "--model opus --effort=max --permission-mode plan",
+                                          "codex_args": "-m old --config=model=older -c 'model_reasoning_effort=\"low\"' -c sandbox_mode=x --search",
+                                          "grok_args": "--reasoning-effort high --model grok-4.7"}):
+            self.assertEqual(ac.new_chat_argv("claude", "hi", "", "sonnet", "low"),
+                             ["--permission-mode", "plan", "--model", "sonnet", "--effort", "low", "--", "hi"])
+            self.assertEqual(ac.new_chat_argv("claude", "hi", "", "sonnet"),
+                             ["--effort=max", "--permission-mode", "plan", "--model", "sonnet", "--", "hi"])
+            self.assertEqual(ac.new_chat_argv("codex", "hi", "", "gpt-6.10-astra", "high"),
+                             ["-c", "sandbox_mode=x", "--search", "--model", "gpt-6.10-astra", "-c", 'model_reasoning_effort="high"', "--", "hi"])
+            self.assertEqual(ac.new_chat_argv("grok", "hi", "", "", "low"), ["--model", "grok-4.7", "--effort", "low", "--", "hi"])
+
+    def test_each_key_launches_what_its_subtitle_says(self):
+        note = "sonnet low: fix it"
+        row = ac.new_row("t", "", self.tmp, note)
+        self.assertIn("↩ Claude Code (sonnet, low effort)", row["subtitle"])
+        self.assertIn("Codex (low effort)", row["mods"]["alt"]["subtitle"])
+        want = {"": ("claude", ["--name", note, "--model", "sonnet", "--effort", "low", "--", note]),
+                "alt": ("codex", ["-c", 'model_reasoning_effort="low"', "--", note]), "ctrl": ("agy", ["-i", note])}
+        for key, (agent, argv) in want.items():
+            variables = (row["mods"][key] if key else row)["variables"]
+            with mock.patch.dict(os.environ, variables), mock.patch.object(ac, "open_tab") as opened:
+                self.assertEqual(ac.act(), "")
+            self.assertEqual(opened.call_args[0][1:3], (agent, argv))
+
+
 class Folders(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
