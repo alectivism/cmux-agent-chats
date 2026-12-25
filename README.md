@@ -9,12 +9,27 @@ Two optional add-ons for people who run coding agents (Claude Code, Codex, Antig
 
 | Sidebar | Where | What it shows |
 |---|---|---|
-| `chats-inbox` | left | Chats that need you, then running chats, then every project |
+| `chats-inbox` | left | Chats that need you, then running chats, then every project (with [closing lines](#closing-lines), also the chats you can close) |
 | `chats-projects` | left | One card per project, in cmux's workspace order, with up to six chats inside (the ones that need you first) |
 | `chats-compact` | left | One line per project with live counts and the oldest waiting chat |
-| `chat-details` | right panel | The chat in front of you: state, folder, branch, your last prompt, the latest reply, subagents, pull requests, running servers and up to eight other chats in its folder |
+| `chat-details` | right panel | The chat in front of you (state, folder, branch), then every chat sorted into lists, then your last prompt, the latest reply, subagents, pull requests and running servers |
 
 `chats-details` is the same details view in the left sidebar; the Inbox / Projects / Compact / This chat bar at the top of each left sidebar switches between them. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means the tab needs you (an agent waiting for input, or output you haven't looked at yet), blue means an agent is working, grey means idle.
+
+### Closing lines
+
+cmux knows whether an agent is working, not what it said last, so a chat that asked you something looks the same as one that is finished. If your agents end every reply with a fixed line, the sidebars can sort chats by it:
+
+| Last line | List |
+|---|---|
+| `🔴 You: <what you must do>` | Needs you, longest waiting first |
+| `🔴 Running: <what>` | Running |
+| `🟢 Safe to close: <why>` | Safe to close, newest first |
+| none, or the chat has moved on since the line was read | No status |
+
+This part needs a job on your Mac, which this repo doesn't include, because a sidebar can't read files and agents store their transcripts in different places. The job reads each chat's last reply and rewrites one line in each installed sidebar, `const FEED = null;`, as `const FEED = {"read": 1766600000, "chats": {"<tab UUID>": {"id": "<session id>", "name": "<chat name>", "kind": "asks", "why": "<the line>", "at": 1766599000}}};`. `read` is when the reading began and `at` is when the reply came, both in epoch seconds. `kind` is `prompt`, `asks`, `asked` (a question, while the chat's background agents still run), `stopped`, `stalled`, `running`, `done`, `working` or `unknown`. cmux reloads a sidebar when its file changes and keeps your scroll position. Replace the file in one step (write a copy elsewhere, then rename it), only when something changed.
+
+The sidebar checks each entry against what cmux says now: an agent at work is Running unless its chat has asked you something, and an entry is ignored once its tab has another session, a newer prompt, or a turn that ended after `read`. Without the job, the lists go by cmux's own states.
 
 ### Install
 

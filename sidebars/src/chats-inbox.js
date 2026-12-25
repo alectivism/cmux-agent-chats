@@ -1,7 +1,6 @@
-// Inbox: chats that need you first, then running ones, then every project.
-const chats = computed(() => allChats());
-const waiting = computed(() => chats().filter((c) => c.state === "waiting" || c.state === "unread").sort((a, b) => a.since - b.since));
-const working = computed(() => chats().filter((c) => c.state === "working").sort((a, b) => b.since - a.since));
+// Inbox: chats that need you, then running ones, then every project, then the chats you can close.
+const lists = computed(() => buckets(allChats()));
+const waiting = () => lists().you;
 const projects = computed(() => projectList());
 
 function chatRow(c) {
@@ -20,6 +19,25 @@ function chatRow(c) {
     .background(() => (c().focused ? C.selectedBg : null))
     .hoverBackground(C.rowHover).cursor("pointer")
     .onTap(() => jump(c()));
+}
+
+// One line, for the lists you don't have to act on.
+function smallRow(c) {
+  return HStack({ spacing: 7 }, [
+    Text(() => c().title).font(12).weight(() => (c().unread ? "semibold" : "regular")).color("primary").lineLimit(1).truncation("tail")
+      .frame({ maxWidth: "infinity" }),
+    Text(() => stops(c())).font(10).color(C.unread).lineLimit(1).fixedSize().layoutPriority(2),
+    ageLabel(c),
+  ]).paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
+    .background(() => (c().focused ? C.selectedBg : null))
+    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c()));
+}
+
+function smallList(name, color, key) {
+  return show(() => lists()[key].length)(VStack({ spacing: 1 }, [
+    sectionHeader(name, color, () => lists()[key].length),
+    ForEach({ items: () => lists()[key], key: (c) => c.key }, smallRow),
+  ]));
 }
 
 function projectRow(p) {
@@ -42,11 +60,14 @@ sidebar(() =>
     switcher("chats-inbox"),
     sectionHeader("NEEDS YOU", C.waiting, () => waiting().length),
     ForEach({ items: waiting, key: (c) => c.key }, chatRow),
-    Text(() => (waiting().length ? "" : "Nothing waiting.")).font(11).color("tertiary").paddingHorizontal(8),
-    sectionHeader("WORKING", C.working, () => working().length),
-    ForEach({ items: working, key: (c) => c.key }, chatRow),
+    show(() => !waiting().length)(Text("Nothing waiting.").font(11).color("tertiary").paddingHorizontal(8)),
+    ...(FEED ? [smallList("RUNNING", C.working, "running")] : [
+      sectionHeader("WORKING", C.working, () => lists().running.length),
+      ForEach({ items: () => lists().running, key: (c) => c.key }, chatRow),
+    ]),
     sectionHeader("PROJECTS", C.idle, () => projects().length),
     ForEach({ items: projects, key: (p) => p.id }, projectRow),
+    ...(FEED ? [smallList("SAFE TO CLOSE", C.done, "done"), smallList("NO STATUS", C.idle, "none")] : []),
     Spacer(),
   ]).padding(8)
 )

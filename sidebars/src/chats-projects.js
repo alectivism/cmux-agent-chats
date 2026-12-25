@@ -5,8 +5,8 @@ const cards = computed(() => projectList().map((p) => ({ ...p, more: Math.max(0,
 function chatLine(c) {
   return HStack({ spacing: 7 }, [
     Circle({ size: 7 }).fill(() => stateColor(c().state)),
-    Text(() => c().title).font(12).weight(() => (c().state === "waiting" || c().state === "unread" ? "semibold" : "regular"))
-      .color(() => (c().state === "idle" || c().state === "shell" ? "secondary" : "primary")).lineLimit(1).truncation("tail"),
+    Text(() => c().title).font(12).weight(() => (needsYou(c()) || c().unread ? "semibold" : "regular"))
+      .color(() => (needsYou(c()) || isRunning(c()) || c().unread ? "primary" : "secondary")).lineLimit(1).truncation("tail"),
     Spacer(),
     Text(() => (c().state === "idle" || c().state === "shell" ? "" : ago(c().since))).font(10).monospaced().color(() => stateColor(c().state)).fixedSize().layoutPriority(2),
   ])

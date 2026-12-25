@@ -12,11 +12,24 @@ const C = {
   waiting: "#E8590C",   // orange: needs you
   unread: "#D97000",
   working: "#1C7ED6",   // blue: running
+  background: "#74C0FC", // light blue: the chat is idle, its background work isn't
+  done: "#2F9E44",      // green: safe to close
   idle: "#868E96",
   chipBg: "#7f7f7f1f",
   rowHover: "#7f7f7f24",
   selectedBg: "#1C7ED62e",
 };
+
+// What each chat's last line says, when a job on your Mac fills in this one line (README, "Closing lines").
+// { read: epoch, chats: { TAB_UUID: { id: session id, name: the chat's own name, kind, why, at: epoch of the reply } } }
+// Kinds: prompt, asks, asked (a question, while its background agents still run), stopped, stalled, running, done, working,
+// unknown. Null: the lists go by cmux's own states.
+const FEED = null;
+
+const feedEntry = (t) => (FEED && (FEED.chats[t.id] || FEED.chats[t.surfaceId])) || null;
+
+// A Codex run started from a chat renames the tab to its whole prompt. The chat's own name is better.
+const tabTitle = (t) => ((t.title || "").length > 60 && (feedEntry(t) || {}).name) || t.title || "untitled";
 
 // One chat = one terminal tab. Its state comes from the agent hosted in it.
 // Child agent runs started from a chat, e.g. Codex or Grok runs, register on the same tab and often never
@@ -26,6 +39,10 @@ function hostAgent(w, t) {
     .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
   const live = mine.filter((a) => a.status !== "ended");
   const liveClaude = live.find((a) => a.kind === "claude");
+  // The feed looked at the process in the tab, so its session wins, unless another Claude has been active since.
+  const v = feedEntry(t);
+  const named = v && live.find((a) => a.id === v.id);
+  if (named && !(liveClaude && liveClaude !== named && liveClaude.lastActivityAt >= FEED.read)) return named;
   if (liveClaude) return liveClaude;
   // Once the tab's Claude has exited, its leftover child runs don't count either. An agent that was
   // active after that Claude (say, Codex started by hand in the same tab) still does.
@@ -34,15 +51,48 @@ function hostAgent(w, t) {
   return live[0] || mine[0];
 }
 
+// The reading in FEED is up to a few minutes old, so check it against what cmux says now. A new reading reloads this file
+// and empties these.
+const moved = new Set(); // sessions that worked after the reading: their last line is a new one
+const met = new Set();
+const minute = computed(() => Math.floor(((data.clock() ?? {}).epoch || 0) / 60));
+const HOLD = 300; // cmux also touches idle chats (1, 3 and 55 minutes after a reply), so newer activity alone keeps the line this long
+
+function verdict(t, ag) {
+  const v = feedEntry(t);
+  if (ag && FEED) {
+    const newer = ag.lastActivityAt >= FEED.read;
+    if (ag.status === "working" || (newer && !met.has(ag.id))) moved.add(ag.id);
+    met.add(ag.id);
+  }
+  if (!v) return null;
+  if ((t.latestAt || 0) >= FEED.read) return null; // a prompt was sent since
+  if (!ag) return v;
+  const newer = ag.lastActivityAt >= FEED.read;
+  if (ag.status === "ended") return newer ? null : v;
+  if (v.id !== ag.id) return null;
+  if (v.kind === "prompt") return newer ? null : v;
+  if (v.kind === "asked") return v; // its agents keep cmux's "working" and the activity going; your answer is a newer prompt
+  if (moved.has(ag.id) || (newer && minute() * 60 - ag.lastActivityAt > HOLD)) return null;
+  return v;
+}
+
+const FROM_LINE = { prompt: "waiting", asks: "waiting", asked: "waiting", stopped: "waiting", stalled: "waiting", running: "background", done: "done",
+  working: "working", unknown: "idle" };
+
 function chatState(w, t) {
   const ag = hostAgent(w, t);
-  let state = "idle";
-  if (ag && ag.status === "needs_input") state = "waiting";
-  else if (ag && ag.status === "working") state = "working";
+  const v = verdict(t, ag);
+  const status = ag ? ag.status : "";
+  let state = "idle", line = v;
+  if (v && (v.kind === "prompt" || v.kind === "asked")) state = "waiting";
+  else if (status === "needs_input") { state = "waiting"; line = null; }
+  else if (status === "working") { state = "working"; line = null; }
+  else if (v && FROM_LINE[v.kind] !== "idle") state = FROM_LINE[v.kind];
   else if (t.hasUnread) state = "unread";
-  else if (!ag || ag.status === "ended") state = "shell";
-  const since = (ag && ag.sinceEpoch) || t.latestAt || (ag && ag.lastActivityAt) || 0;
-  return { state, since };
+  else if (!v && (status === "ended" || (!ag && !feedEntry(t)))) state = "shell"; // cmux lists 24 agents per workspace, so a chat can lack one
+  const since = (line && line.at) || (ag && ag.sinceEpoch) || t.latestAt || (ag && ag.lastActivityAt) || 0;
+  return { state, since, why: (line && line.why) || "" };
 }
 
 function allChats() {
@@ -53,8 +103,8 @@ function allChats() {
       out.push({
         key: w.id + ":" + t.id,
         wsId: w.id, project: folderName(w.directory) || w.title, folder: w.directory || w.id, projectColor: w.color || null, wsSelected: w.selected,
-        surfaceId: t.surfaceId, title: t.title || "untitled", focused: t.focused && w.selected,
-        state: s.state, since: s.since, prompt: t.latestPrompt || "",
+        surfaceId: t.surfaceId, title: tabTitle(t), focused: t.focused && w.selected,
+        state: s.state, since: s.since, why: s.why, unread: !!t.hasUnread, ports: t.ports ?? [], prompt: t.latestPrompt || "",
       });
     }
   }
@@ -70,8 +120,28 @@ function folderName(dir) {
   return parts.length === 3 && parts[1] === "Users" ? "~" : last;
 }
 
-const RANK = { waiting: 0, unread: 1, working: 2, idle: 3, shell: 4 };
-const needsYou = (c) => c.state === "waiting" || c.state === "unread";
+const RANK = { waiting: 0, unread: 1, working: 2, background: 3, idle: 4, done: 5, shell: 6 };
+// Without the feed, an unread chat may be asking something, so it counts. With it, unread alone doesn't mean "needs you".
+const needsYou = (c) => c.state === "waiting" || (!FEED && c.state === "unread");
+const isRunning = (c) => c.state === "working" || c.state === "background";
+
+// The lists in chats-inbox and chat-details. Longest waiting first; newest first elsewhere, unread on top.
+function buckets(chats) {
+  const newest = (a, b) => b.unread - a.unread || b.since - a.since;
+  return {
+    you: chats.filter(needsYou).sort((a, b) => a.since - b.since),
+    running: chats.filter(isRunning).sort((a, b) => b.since - a.since),
+    done: chats.filter((c) => c.state === "done").sort(newest),
+    none: chats.filter((c) => (c.state === "idle" || c.state === "unread") && !needsYou(c)).sort(newest),
+  };
+}
+
+// The age, with a dot while the chat is unread.
+const ageLabel = (c) => Text(() => (c().unread ? "● " : "") + ago(c().since)).font(10).monospaced()
+  .color(() => (c().unread ? stateColor(c().state) : "tertiary")).lineLimit(1).fixedSize().layoutPriority(2);
+
+// Closing a tab stops its servers.
+const stops = (c) => (c.ports.length ? "stops localhost:" + c.ports.join(", ") : "");
 
 function projectList() {
   const chats = allChats();
@@ -86,7 +156,7 @@ function projectList() {
   }
   return [...byFolder.values()].map((p) => {
     const cs = chats.filter((c) => p.wsIds.includes(c.wsId)).sort((a, b) => RANK[a.state] - RANK[b.state] || b.since - a.since);
-    return { ...p, chats: cs, n: cs.length, wait: cs.filter(needsYou).length, run: cs.filter((c) => c.state === "working").length,
+    return { ...p, chats: cs, n: cs.length, wait: cs.filter(needsYou).length, run: cs.filter(isRunning).length,
       oldestWaiting: cs.filter(needsYou).sort((a, b) => a.since - b.since)[0] || null };
   });
 }
@@ -106,8 +176,12 @@ function jump(c) {
   if (c.surfaceId) cmux("surface.focus", { surface_id: c.surfaceId, workspace_id: c.wsId });
 }
 
-const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, working: C.working }[s] || C.idle);
-const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", idle: "idle", shell: "shell" }[s] || s);
+const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, working: C.working, background: C.background, done: C.done }[s] || C.idle);
+const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", background: "background",
+  done: "safe to close", idle: FEED ? "no status" : "idle", shell: "shell" }[s] || s);
+
+// There is no conditional view in the runtime: hide by height.
+const show = (cond) => (v) => v.opacity(() => (cond() ? 1 : 0)).frame(() => ({ maxHeight: cond() ? 100000 : 0 }));
 
 // Layout switcher shown at the top of every left sidebar.
 function switcher(current) {
