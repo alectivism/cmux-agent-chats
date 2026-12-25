@@ -10,8 +10,9 @@ function chatRow(c) {
       Text(() => c().title).font(13).weight("semibold").color("primary").lineLimit(1).truncation("tail"),
       HStack({ spacing: 4 }, [
         Text(() => c().project).font(11).color("secondary").lineLimit(1),
-        Text(() => "· " + stateWord(c().state) + (c().since ? " " + ago(c().since) : "")).font(11).color(() => stateColor(c().state)).lineLimit(1),
-        Spacer(),
+        Text(() => "· " + stateWord(c().state) + (c().since ? " " + ago(c().since) : "")).font(11).color(() => stateColor(c().state)).lineLimit(1).fixedSize().layoutPriority(2),
+        Spacer({ minLength: 0 }),
+        closeButton(c),
       ]),
     ]).frame({ maxWidth: "infinity" }),
   ])
@@ -27,7 +28,7 @@ function smallRow(c) {
     Text(() => c().title).font(12).weight(() => (c().unread ? "semibold" : "regular")).color("primary").lineLimit(1).truncation("tail")
       .frame({ maxWidth: "infinity" }),
     Text(() => stops(c())).font(10).color(C.unread).lineLimit(1).fixedSize().layoutPriority(2),
-    ageLabel(c),
+    ageAndClose(c, ageLabel(c)),
   ]).paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
     .background(() => (c().focused ? C.selectedBg : null))
     .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c()));

@@ -8,6 +8,8 @@ const path = require("node:path");
 const LIB = fs.readFileSync(path.join(__dirname, "../src/lib.js"), "utf8");
 const READ = 10000;
 
+const signal = (value) => [() => value, (next) => { value = next; }];
+
 // Returns look(tab, agents, now): one chat's state and list. Calls share the sidebar's memory until the next load.
 function load(chat) {
   const feed = chat === undefined ? "null" : JSON.stringify({ read: READ, chats: chat ? { TAB: { id: "s1", why: "why", at: 9000, ...chat } } : {} });
@@ -15,8 +17,8 @@ function load(chat) {
   assert.notStrictEqual(chat !== undefined && source === LIB, true, "lib.js lost its FEED line");
   let state = {};
   const data = { workspaces: () => state.workspaces, clock: () => ({ epoch: state.now }) };
-  const run = new Function("data", "computed", source + "\nreturn { allChats, buckets, projectList, stops };");
-  const lib = run(data, (fn) => fn);
+  const run = new Function("data", "computed", "signal", "cmux", source + "\nreturn { allChats, buckets, projectList, stops };");
+  const lib = run(data, (fn) => fn, signal, () => {});
   return (tab = {}, agents = [{}], now = READ + 60) => {
     state = { now, workspaces: [{ id: "w", directory: "/Users/me/app", selected: true, tabs: [{ id: "TAB", surfaceId: "TAB", title: "t", ...tab }],
       agents: agents.map((a) => ({ id: "s1", kind: "claude", panelId: "TAB", status: "idle", lastActivityAt: 9001, ...a })) }] };
@@ -103,4 +105,70 @@ test("without a feed the lists go by cmux's states, as before", () => {
   assert.strictEqual(list(undefined, {}, [{ status: "needs_input" }]), "you");
   assert.strictEqual(load(undefined)({}, []).state, "shell");
   assert.strictEqual(list(null, { hasUnread: true }), "none", "with a feed, unread alone isn't 'needs you'");
+});
+
+// Two workspaces: "w" has tabs A and B, "x" has C. at(seconds) sets the time; click(tab) presses its X.
+function closing(tabs = {}) {
+  const calls = [];
+  const kinds = { A: "done", B: "done", C: "asks" };
+  let now = 20000;
+  const feed = { read: READ, chats: Object.fromEntries(Object.entries(kinds).map(([t, kind]) => [t, { id: "s" + t, kind, why: "why", at: 9000 }])) };
+  const open = { w: ["A", "B"], x: ["C"] };
+  const data = { clock: () => ({ epoch: now }), workspaces: () => Object.entries(open).filter(([, ids]) => ids.length).map(([id, ids]) => ({ id, directory: "/Users/me/" + id, agents: [],
+    tabs: ids.map((t) => ({ id: t, surfaceId: "surface-" + t, title: t, ...tabs[t] })) })) };
+  const source = LIB.replace("const FEED = null;", `const FEED = ${JSON.stringify(feed)};`);
+  const lib = new Function("data", "computed", "signal", "cmux", "Date", source + "\nreturn { allChats, closeChat, askingKey };")(
+    data, (fn) => fn, signal, (method, params) => calls.push([method, params.surface_id || params.workspace_id, params.force]), { now: () => now * 1000 });
+  const titles = () => lib.allChats().map((c) => c.title).join("");
+  return { calls, open, titles, at: (t) => { now = t; }, asks: () => lib.askingKey(), click: (t) => lib.closeChat(lib.allChats().find((c) => c.title === t)) };
+}
+
+test("the X closes a chat that is safe to close at once, and the workspace with its last chat", () => {
+  const s = closing();
+  s.click("A");
+  assert.deepStrictEqual([s.calls, s.titles()], [[["surface.close", "surface-A", true]], "BC"]);
+  s.at(20001); // cmux still lists A, but it no longer counts as a tab
+  s.click("B");
+  assert.deepStrictEqual([s.calls[1], s.titles()], [["workspace.close", "w", true], "C"]);
+});
+
+test("the X on any other chat asks first, for five seconds", () => {
+  const s = closing();
+  s.click("C");
+  assert.deepStrictEqual([s.calls, s.asks()], [[], "x:C"]);
+  s.at(20006);
+  assert.strictEqual(s.asks(), "");
+  s.click("C");
+  assert.deepStrictEqual(s.calls, []);
+  s.at(20008);
+  s.click("C");
+  assert.deepStrictEqual([s.calls, s.titles(), s.asks()], [[["workspace.close", "x", true]], "AB", ""]);
+});
+
+test("a chat that is safe to close but runs a server asks first", () => {
+  const s = closing({ A: { ports: [3000] } });
+  s.click("A");
+  assert.deepStrictEqual([s.calls, s.asks()], [[], "w:A"]);
+});
+
+test("a double-click neither confirms nor closes the next chat", () => {
+  const s = closing();
+  s.click("C");
+  s.at(20000.2);
+  s.click("C");
+  assert.deepStrictEqual(s.calls, []);
+  s.at(20010);
+  s.click("A");
+  s.at(20010.2);
+  s.click("B");
+  assert.strictEqual(s.calls.length, 1);
+});
+
+test("a chat cmux did not close comes back after ten seconds", () => {
+  const s = closing();
+  s.click("A");
+  s.at(20009);
+  assert.strictEqual(s.titles(), "BC");
+  s.at(20011);
+  assert.strictEqual(s.titles(), "ABC");
 });

@@ -15,6 +15,7 @@ const C = {
   background: "#74C0FC", // light blue: the chat is idle, its background work isn't
   done: "#2F9E44",      // green: safe to close
   idle: "#868E96",
+  close: "#E03131",     // red: click again to close
   chipBg: "#7f7f7f1f",
   rowHover: "#7f7f7f24",
   selectedBg: "#1C7ED62e",
@@ -99,9 +100,11 @@ function allChats() {
   const out = [];
   for (const w of data.workspaces() ?? []) {
     for (const t of w.tabs ?? []) {
+      const key = w.id + ":" + t.id;
+      if (hidden().includes(key)) continue;
       const s = chatState(w, t);
       out.push({
-        key: w.id + ":" + t.id,
+        key,
         wsId: w.id, project: folderName(w.directory) || w.title, folder: w.directory || w.id, projectColor: w.color || null, wsSelected: w.selected,
         surfaceId: t.surfaceId, title: tabTitle(t), focused: t.focused && w.selected,
         state: s.state, since: s.since, why: s.why, unread: !!t.hasUnread, ports: t.ports ?? [], prompt: t.latestPrompt || "",
@@ -170,6 +173,46 @@ function ago(epoch) {
   if (s < 86400) return Math.floor(s / 3600) + "h";
   return Math.floor(s / 86400) + "d";
 }
+
+// Closing a chat's tab. One that is safe to close goes at the first click. Any other asks first: its X turns into "Close?" for 5 seconds.
+const epoch = () => (data.clock() ?? {}).epoch || 0;
+const [asking, setAsking] = signal({ key: "", at: 0 });
+const [closed, setClosed] = signal({}); // key: when. Hidden at once; back in the list if cmux still has the tab 10 seconds later.
+const askingKey = computed(() => (epoch() - asking().at < 5 ? asking().key : ""));
+const hidden = computed(() => Object.keys(closed()).filter((k) => epoch() - closed()[k] < 10).join(" "));
+const closesAtOnce = (c) => c.state === "done" && !c.ports.length;
+let lastClick = 0;
+
+function closeChat(c) {
+  const at = Date.now() / 1000;
+  const twice = at - lastClick < 0.5; // a double-click must not answer "Close?", or close the chat that moved up under the pointer
+  lastClick = at;
+  if (twice) return;
+  if (!closesAtOnce(c) && askingKey() !== c.key) return setAsking({ key: c.key, at });
+  const w = (data.workspaces() ?? []).find((x) => x.id === c.wsId);
+  const left = ((w && w.tabs) || []).filter((t) => !hidden().includes(c.wsId + ":" + t.id)).length;
+  setAsking({ key: "", at: 0 });
+  setClosed({ ...closed(), [c.key]: at });
+  // force: cmux refuses to close a tab with a program in it otherwise. It also refuses to close a workspace's last tab.
+  if (left > 1) cmux("surface.close", { surface_id: c.surfaceId, workspace_id: c.wsId, force: true });
+  else cmux("workspace.close", { workspace_id: c.wsId, force: true });
+}
+
+// The X at the end of a row: always there on a chat that is safe to close, on any other while the pointer is on the row.
+const asksToClose = (c) => askingKey() === c.key;
+function closeButton(c) {
+  const asks = () => asksToClose(c());
+  return Text(() => (asks() ? "Close?" : "✕")).font(10).weight("bold").lineLimit(1).fixedSize().layoutPriority(2)
+    .color(() => (asks() ? "#FFFFFF" : "secondary")).paddingHorizontal(5).paddingVertical(1).cornerRadius(6)
+    .background(() => (asks() ? C.close : null)).hoverBackground(() => (asks() ? C.close : "#7f7f7f4a"))
+    .showOnHover(() => !asks() && !closesAtOnce(c())).cursor("pointer").onTap(() => closeChat(c()));
+}
+
+// The age with the X beside it, or in its place where the X only comes with the pointer.
+const ageAndClose = (c, age) => ZStack({ alignment: "trailing" }, [
+  age.paddingTrailing(() => (closesAtOnce(c()) ? 20 : 0)).opacity(() => (asksToClose(c()) ? 0 : 1)).hideOnHover(() => !closesAtOnce(c())),
+  closeButton(c),
+]).layoutPriority(2);
 
 function jump(c) {
   cmux("workspace.select", { workspace_id: c.wsId });

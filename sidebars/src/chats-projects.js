@@ -8,7 +8,7 @@ function chatLine(c) {
     Text(() => c().title).font(12).weight(() => (needsYou(c()) || c().unread ? "semibold" : "regular"))
       .color(() => (needsYou(c()) || isRunning(c()) || c().unread ? "primary" : "secondary")).lineLimit(1).truncation("tail"),
     Spacer(),
-    Text(() => (c().state === "idle" || c().state === "shell" ? "" : ago(c().since))).font(10).monospaced().color(() => stateColor(c().state)).fixedSize().layoutPriority(2),
+    ageAndClose(c, Text(() => (c().state === "idle" || c().state === "shell" ? "" : ago(c().since))).font(10).monospaced().color(() => stateColor(c().state)).fixedSize().layoutPriority(2)),
   ])
     .paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
     .background(() => (c().focused ? C.selectedBg : null))

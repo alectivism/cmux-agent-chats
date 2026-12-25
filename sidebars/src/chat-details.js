@@ -44,7 +44,7 @@ function listRow(lines) {
       HStack({ spacing: 6 }, [
         Text(() => c().title).font(12).weight(() => (c().unread ? "bold" : "medium")).color("primary").lineLimit(1).truncation("tail")
           .frame({ maxWidth: "infinity" }),
-        ageLabel(c),
+        ageAndClose(c, ageLabel(c)),
       ]),
       show(under)(Text(under).font(11).color("secondary").lineLimit(lines).truncation("tail")),
     ]).paddingHorizontal(6).paddingVertical(3).cornerRadius(6)

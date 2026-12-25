@@ -16,6 +16,10 @@ Two optional add-ons for people who run coding agents (Claude Code, Codex, Antig
 
 `chats-details` is the same details view in the left sidebar; the Inbox / Projects / Compact / This chat bar at the top of each left sidebar switches between them. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means the tab needs you (an agent waiting for input, or output you haven't looked at yet), blue means an agent is working, grey means idle.
 
+### Closing a chat
+
+Every chat in a list has an X. A chat that is [safe to close](#closing-lines) always shows it, and one click closes the tab. On any other chat, and on one whose tab runs a server, the X appears while the pointer is on the row; the first click turns it into a red `Close?` and a second click within five seconds closes the tab. Closing a tab ends the agent in it, as closing it in cmux does, and a project's last chat takes its workspace with it. The conversation itself stays on disk: resume it with your agent's resume command or the [Alfred workflow](#alfred-workflow). `chats-compact` has no list of chats, so no X.
+
 ### Closing lines
 
 cmux knows whether an agent is working, not what it said last, so a chat that asked you something looks the same as one that is finished. If your agents end every reply with a fixed line, the sidebars can sort chats by it:
@@ -33,7 +37,7 @@ The sidebar checks each entry against what cmux says now: an agent at work is Ru
 
 ### Install
 
-Requires cmux 0.65 or newer (tested on 0.65.2) and a POSIX shell. The sidebars read only what cmux reports about its own tabs and call three cmux methods (`workspace.select`, `surface.focus`, `sidebar.custom.select`) when you tap a row. They need no socket setting and no other software; tapping a pull request or server link opens it in your browser.
+Requires cmux 0.65 or newer (tested on 0.65.2) and a POSIX shell. The sidebars read only what cmux reports about its own tabs and call five cmux methods when you click: `workspace.select`, `surface.focus` and `sidebar.custom.select` on a row or the switcher, `surface.close` and `workspace.close` on an X. They need no socket setting and no other software; tapping a pull request or server link opens it in your browser.
 
 Run these in a cmux tab: there the `cmux` command is on your `PATH` and allowed to control cmux. From another terminal, the files still install, and you reload them later from a cmux tab.
 
