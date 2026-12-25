@@ -49,6 +49,12 @@ test("a prompt read off the screen beats 'working' until the agent moves on", ()
   assert.strictEqual(list({ kind: "prompt" }, {}, [{ status: "working", lastActivityAt: READ + 1 }]), "running");
 });
 
+test("a question asked while its agents still run waits for your answer", () => {
+  const busy = [{ status: "working", lastActivityAt: READ + 30 }];
+  assert.strictEqual(list({ kind: "asked" }, {}, busy), "you");
+  assert.strictEqual(list({ kind: "asked" }, { latestAt: READ + 40 }, busy), "running");
+});
+
 test("an old line never counts after new work", () => {
   assert.strictEqual(list({ kind: "done" }, { latestAt: READ + 5 }), "none", "a prompt was sent");
   assert.strictEqual(list({ kind: "done" }, { latestAt: 8000 }), "done");

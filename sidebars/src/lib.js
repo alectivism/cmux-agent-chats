@@ -22,7 +22,8 @@ const C = {
 
 // What each chat's last line says, when a job on your Mac fills in this one line (README, "Closing lines").
 // { read: epoch, chats: { TAB_UUID: { id: session id, name: the chat's own name, kind, why, at: epoch of the reply } } }
-// Kinds: prompt, asks, stopped, stalled, running, done, working, unknown. Null: the lists go by cmux's own states.
+// Kinds: prompt, asks, asked (a question, while its background agents still run), stopped, stalled, running, done, working,
+// unknown. Null: the lists go by cmux's own states.
 const FEED = null;
 
 const feedEntry = (t) => (FEED && (FEED.chats[t.id] || FEED.chats[t.surfaceId])) || null;
@@ -71,11 +72,12 @@ function verdict(t, ag) {
   if (ag.status === "ended") return newer ? null : v;
   if (v.id !== ag.id) return null;
   if (v.kind === "prompt") return newer ? null : v;
+  if (v.kind === "asked") return v; // its agents keep cmux's "working" and the activity going; your answer is a newer prompt
   if (moved.has(ag.id) || (newer && minute() * 60 - ag.lastActivityAt > HOLD)) return null;
   return v;
 }
 
-const FROM_LINE = { prompt: "waiting", asks: "waiting", stopped: "waiting", stalled: "waiting", running: "background", done: "done",
+const FROM_LINE = { prompt: "waiting", asks: "waiting", asked: "waiting", stopped: "waiting", stalled: "waiting", running: "background", done: "done",
   working: "working", unknown: "idle" };
 
 function chatState(w, t) {
@@ -83,7 +85,7 @@ function chatState(w, t) {
   const v = verdict(t, ag);
   const status = ag ? ag.status : "";
   let state = "idle", line = v;
-  if (v && v.kind === "prompt") state = "waiting";
+  if (v && (v.kind === "prompt" || v.kind === "asked")) state = "waiting";
   else if (status === "needs_input") { state = "waiting"; line = null; }
   else if (status === "working") { state = "working"; line = null; }
   else if (v && FROM_LINE[v.kind] !== "idle") state = FROM_LINE[v.kind];
